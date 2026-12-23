@@ -21,74 +21,43 @@ The smart contract verifies the signature using the user’s public key.
 pragma solidity ^0.8.20;
 
 contract PasswordlessAuthDemo {
-    struct User {
-        bool registered;
-        address pubKey;
-        bytes32 privateKey; // Fake private key for demo
-    }
 
-    mapping(address => User) public users;
+    mapping(address => bytes32) public users;
     bytes32 public latestChallenge;
 
-    event UserRegistered(address user, address pubKey, bytes32 privateKey);
-    event ChallengeGenerated(bytes32 challenge);
-    event SignatureGenerated(bytes32 hash, uint8 v, bytes32 r, bytes32 s);
-
-    // Step 1: Register user
+    // Step 1: Register User
     function registerUser() public {
-        require(!users[msg.sender].registered, "Already registered");
+        require(users[msg.sender] == bytes32(0), "Already registered");
 
-        // Fake public/private keys
-        address fakePubKey = msg.sender;
-        bytes32 fakePrivateKey = keccak256(abi.encodePacked(msg.sender, block.timestamp));
-
-        users[msg.sender] = User({
-            registered: true,
-            pubKey: fakePubKey,
-            privateKey: fakePrivateKey
-        });
-
-        emit UserRegistered(msg.sender, fakePubKey, fakePrivateKey);
+        users[msg.sender] = keccak256(
+            abi.encodePacked(msg.sender, block.timestamp)
+        );
     }
 
-    // Step 2: Generate random challenge
+    // Step 2: Generate Challenge
     function generateChallenge() public returns (bytes32) {
-        require(users[msg.sender].registered, "User not registered");
-        latestChallenge = keccak256(abi.encodePacked(block.timestamp, msg.sender));
-        emit ChallengeGenerated(latestChallenge);
+        require(users[msg.sender] != bytes32(0), "Not registered");
+
+        latestChallenge = keccak256(
+            abi.encodePacked(block.timestamp, msg.sender)
+        );
+
         return latestChallenge;
     }
 
-    // Step 3: "Sign" the challenge (fake signing)
-    function generateSignature() public returns (bytes32 hash, uint8 v, bytes32 r, bytes32 s) {
-        require(users[msg.sender].registered, "User not registered");
-        
-        hash = latestChallenge;
-        bytes32 combined = keccak256(abi.encodePacked(users[msg.sender].privateKey, hash));
-        
-        // Fake values for r, s, v
-        r = bytes32(uint256(uint160(users[msg.sender].pubKey)) << 96);
-        s = combined;
-        v = 27;
+    // Step 3: Generate Signature
+    function generateSignature() public view returns (bytes32) {
+        require(users[msg.sender] != bytes32(0), "Not registered");
 
-        emit SignatureGenerated(hash, v, r, s);
-
-        return (hash, v, r, s);
+        return keccak256(
+            abi.encodePacked(users[msg.sender], latestChallenge)
+        );
     }
 
-    // Step 4: Authenticate
-    function authenticate(bytes32 hash, uint8 v, bytes32 r, bytes32 s) public view returns (bool) {
-        require(users[msg.sender].registered, "User not registered");
-
-        bytes32 expectedCombined = keccak256(abi.encodePacked(users[msg.sender].privateKey, hash));
-        bytes32 expectedR = bytes32(uint256(uint160(users[msg.sender].pubKey)) << 96);
-        uint8 expectedV = 27;
-
-        if (r == expectedR && s == expectedCombined && v == expectedV) {
-            return true;
-        } else {
-            return false;
-        }
+    // Step 4: Authenticate User
+    function authenticate(bytes32 signature) public view returns (bool) {
+        return users[msg.sender] != bytes32(0) &&
+            signature == generateSignature();
     }
 }
 ```
